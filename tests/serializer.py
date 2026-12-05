@@ -2,6 +2,7 @@
 """Tests for the date and time values serializer."""
 
 import unittest
+import uuid
 
 from dfdatetime import dotnet_datetime
 from dfdatetime import fat_date_time
@@ -12,6 +13,7 @@ from dfdatetime import semantic_time
 from dfdatetime import serializer
 from dfdatetime import systemtime
 from dfdatetime import time_elements
+from dfdatetime import uuid_time
 
 
 class SerializerTest(unittest.TestCase):
@@ -237,6 +239,19 @@ class SerializerTest(unittest.TestCase):
         )
         self.assertEqual(json_dict, expected_json_dict)
 
+        uuid_object = uuid.UUID("00911b54-9ef4-11e1-be53-525400123456")
+        uuid_time_object = uuid_time.UUIDTime(uuid=uuid_object)
+
+        expected_json_dict = {
+            "__class_name__": "UUIDTime",
+            "__type__": "DateTimeValues",
+            "timestamp": 135564234616544084,
+            "uuid": "00911b54-9ef4-11e1-be53-525400123456",
+        }
+
+        json_dict = serializer.Serializer.ConvertDateTimeValuesToJSON(uuid_time_object)
+        self.assertEqual(json_dict, expected_json_dict)
+
     def testConvertJSONToDateTimeValues(self):
         """Test ConvertJSONToDateTimeValues function."""
         json_dict = {
@@ -409,6 +424,36 @@ class SerializerTest(unittest.TestCase):
 
         date_time_object = serializer.Serializer.ConvertJSONToDateTimeValues(json_dict)
         self.assertEqual(date_time_object, expected_date_time_object)
+
+        uuid_object = uuid.UUID("00911b54-9ef4-11e1-be53-525400123456")
+
+        json_dict = {
+            "__class_name__": "UUIDTime",
+            "__type__": "DateTimeValues",
+            "timestamp": 135564234616544084,
+            "uuid": "00911b54-9ef4-11e1-be53-525400123456",
+        }
+
+        expected_date_time_object = uuid_time.UUIDTime(uuid=uuid_object)
+
+        date_time_object = serializer.Serializer.ConvertJSONToDateTimeValues(json_dict)
+        self.assertEqual(date_time_object, expected_date_time_object)
+        self.assertEqual(date_time_object.uuid, uuid_object)
+        self.assertEqual(date_time_object.timestamp, 135564234616544084)
+
+        # A serialized UUID time value without the complete UUID remains
+        # supported for backwards compatibility.
+        json_dict = {
+            "__class_name__": "UUIDTime",
+            "__type__": "DateTimeValues",
+            "timestamp": 135564234616544084,
+        }
+
+        expected_date_time_object = uuid_time.UUIDTime(timestamp=135564234616544084)
+
+        date_time_object = serializer.Serializer.ConvertJSONToDateTimeValues(json_dict)
+        self.assertEqual(date_time_object, expected_date_time_object)
+        self.assertIsNone(date_time_object.uuid)
 
         # Test if is_delta is removed.
         json_dict = {

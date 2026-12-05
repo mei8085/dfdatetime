@@ -1,6 +1,7 @@
 """UUID version 1 time implementation."""
 
 import decimal
+from uuid import UUID
 
 from dfdatetime import definitions
 from dfdatetime import factory
@@ -21,6 +22,13 @@ class UUIDTime(interface.DateTimeValues):
     The UUID version 1 timestamp is an unsigned 60-bit value that contains
     the number of 100th nano seconds intervals since 1582-10-15 00:00:00.
 
+    A complete UUID version 1 can be provided either as a uuid.UUID object,
+    a canonical UUID string or its 16 byte (128 bit) binary representation.
+    The timestamp is derived from the UUID fields, so the text and binary
+    representations of the same UUID result in the same date and time value.
+    UUIDs that are not version 1 do not contain a timestamp and are not
+    supported.
+
     Also see:
       https://en.wikipedia.org/wiki/Universally_unique_identifier
 
@@ -33,7 +41,9 @@ class UUIDTime(interface.DateTimeValues):
     # The difference between October 15, 1582 and January 1, 1970 in seconds.
     _UUID_TO_POSIX_BASE = 12219292800
 
-    def __init__(self, precision=None, time_zone_offset=None, timestamp=None):
+    def __init__(
+        self, precision=None, time_zone_offset=None, timestamp=None, uuid=None
+    ):
         """Initializes an UUID version 1 timestamp.
 
         Args:
@@ -42,11 +52,20 @@ class UUIDTime(interface.DateTimeValues):
           time_zone_offset (Optional[int]): time zone offset in number of minutes
               from UTC or None if not set.
           timestamp (Optional[int]): UUID version 1 timestamp.
+          uuid (Optional[uuid.UUID|str|bytes]): complete UUID version 1 value,
+              as a uuid.UUID object, canonical string or 16 byte binary value.
 
         Raises:
-          ValueError: if the UUID version 1 timestamp is invalid.
+          ValueError: if the UUID version 1 timestamp or UUID value is invalid.
         """
-        if timestamp and (timestamp < 0 or timestamp > self._UINT60_MAX):
+        uuid_object = None
+        if uuid is not None:
+            uuid_object, derived_timestamp = self._ParseUUID(uuid)
+            if timestamp is not None and timestamp != derived_timestamp:
+                raise ValueError("UUID version 1 timestamp does not match UUID value.")
+            timestamp = derived_timestamp
+
+        if timestamp is not None and (timestamp < 0 or timestamp > self._UINT60_MAX):
             raise ValueError("Invalid UUID version 1 timestamp.")
 
         super().__init__(
@@ -54,11 +73,17 @@ class UUIDTime(interface.DateTimeValues):
             time_zone_offset=time_zone_offset,
         )
         self._timestamp = timestamp
+        self._uuid = uuid_object
 
     @property
     def timestamp(self):
         """int: UUID timestamp or None if not set."""
         return self._timestamp
+
+    @property
+    def uuid(self):
+        """uuid.UUID: complete UUID value or None if not set."""
+        return self._uuid
 
     def _GetNormalizedTimestamp(self):
         """Retrieves the normalized timestamp.
@@ -84,6 +109,43 @@ class UUIDTime(interface.DateTimeValues):
                     self._normalized_timestamp -= self._time_zone_offset * 60
 
         return self._normalized_timestamp
+
+    def _ParseUUID(self, uuid_value):
+        """Parses a complete UUID value into an UUID object and its timestamp.
+
+        Args:
+          uuid_value (uuid.UUID|str|bytes): complete UUID value, as a uuid.UUID
+              object, canonical string or 16 byte binary value.
+
+        Returns:
+          tuple[uuid.UUID, int]: UUID object and its UUID version 1 timestamp.
+
+        Raises:
+          ValueError: if the UUID value is invalid or not a version 1 UUID.
+        """
+        if isinstance(uuid_value, UUID):
+            uuid_object = uuid_value
+        elif isinstance(uuid_value, str):
+            try:
+                uuid_object = UUID(uuid_value)
+            except ValueError as exception:
+                raise ValueError(f"Invalid UUID value: {exception!s}") from exception
+        elif isinstance(uuid_value, bytes):
+            if len(uuid_value) != 16:
+                raise ValueError(
+                    f"Unsupported UUID binary value size: {len(uuid_value):d}."
+                )
+            uuid_object = UUID(bytes=uuid_value)
+        else:
+            raise ValueError(f"Unsupported UUID value type: {type(uuid_value)!s}.")
+
+        if uuid_object.version != 1:
+            raise ValueError(
+                f"Unsupported UUID version: {uuid_object.version!s}, only version "
+                "1 UUIDs contain a timestamp."
+            )
+
+        return uuid_object, uuid_object.time
 
     def CopyFromDateTimeString(self, time_string):
         """Copies an UUID timestamp from a date and time string.
@@ -125,7 +187,27 @@ class UUIDTime(interface.DateTimeValues):
 
         self._normalized_timestamp = None
         self._timestamp = timestamp
+        self._uuid = None
         self._time_zone_offset = time_zone_offset
+
+    def CopyFromUUID(self, uuid_value):
+        """Copies an UUID version 1 timestamp from a complete UUID value.
+
+        Args:
+          uuid_value (uuid.UUID|str|bytes): complete UUID value, as a uuid.UUID
+              object, canonical string or 16 byte binary value.
+
+        Raises:
+          ValueError: if the UUID value is invalid or not a version 1 UUID.
+        """
+        # Parse and validate the UUID value before changing any state, so that
+        # a failure does not leave a previously set timestamp exposed.
+        uuid_object, timestamp = self._ParseUUID(uuid_value)
+
+        self._normalized_timestamp = None
+        self._timestamp = timestamp
+        self._uuid = uuid_object
+        self._time_zone_offset = None
 
     def CopyToDateTimeString(self):
         """Copies the UUID timestamp to a date and time string.
@@ -163,6 +245,8 @@ class UUIDTime(interface.DateTimeValues):
         serializable_dict = self._CreateSerializableDict()
 
         serializable_dict["timestamp"] = self._timestamp
+        if self._uuid is not None:
+            serializable_dict["uuid"] = str(self._uuid)
 
         return serializable_dict
 
