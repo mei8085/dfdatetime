@@ -100,6 +100,14 @@ dfdatetime.hfs\_time module
    :show-inheritance:
    :undoc-members:
 
+dfdatetime.handoff module
+-------------------------
+
+.. automodule:: dfdatetime.handoff
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
 dfdatetime.interface module
 ---------------------------
 

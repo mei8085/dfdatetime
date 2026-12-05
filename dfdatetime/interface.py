@@ -944,6 +944,25 @@ class DateTimeValues:
 
         return int(normalized_timestamp), remainder
 
+    def CopyToPosixTimestampInMicroseconds(self):
+        """Copies the date time value to a POSIX timestamp in microseconds.
+
+        The fraction of second is truncated to microsecond precision, which
+        matches the value rendered by a microsecond precision date and time
+        string. Unlike GetPlasoTimestamp the fraction is not rounded.
+
+        Returns:
+          int: a POSIX timestamp in microseconds or None if no timestamp is
+              available.
+        """
+        normalized_timestamp = self._GetNormalizedTimestamp()
+        if normalized_timestamp is None:
+            return None
+
+        microseconds = normalized_timestamp * definitions.MICROSECONDS_PER_SECOND
+        microseconds = microseconds.to_integral_value(rounding=decimal.ROUND_FLOOR)
+        return int(microseconds)
+
     @abc.abstractmethod
     def CopyToDateTimeString(self):
         """Copies the date time value to a date and time string.

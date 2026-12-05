@@ -23,4 +23,8 @@ from dfdatetime import time_elements
 from dfdatetime import uuid_time
 from dfdatetime import webkit_time
 
+# Serialization handoff support.
+from dfdatetime import handoff
+from dfdatetime import serializer
+
 __version__ = "20261029"
